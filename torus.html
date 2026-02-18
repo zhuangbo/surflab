@@ -386,7 +386,7 @@
             const majorGeo = new THREE.BufferGeometry().setFromPoints(majorPoints);
             const majorMat = new THREE.LineBasicMaterial({ 
                 color: themes[currentTheme].majorCircle,
-                linewidth: 2
+                lineWidth: 2
             });
             group.add(new THREE.Line(majorGeo, majorMat));
             
@@ -402,7 +402,7 @@
             const minorGeo = new THREE.BufferGeometry().setFromPoints(minorPoints);
             const minorMat = new THREE.LineBasicMaterial({ 
                 color: themes[currentTheme].minorCircle,
-                linewidth: 2
+                lineWidth: 2
             });
             group.add(new THREE.Line(minorGeo, minorMat));
             
@@ -431,7 +431,7 @@
             const geometry = new THREE.BufferGeometry().setFromPoints(points);
             const material = new THREE.LineBasicMaterial({ 
                 color: themes[currentTheme].trace,
-                linewidth: 2
+                lineWidth: 2
             });
             
             return new THREE.Line(geometry, material);

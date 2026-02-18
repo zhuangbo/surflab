@@ -349,11 +349,11 @@
                 }
                 
                 const geo1 = new THREE.BufferGeometry().setFromPoints(points1);
-                const mat1 = new THREE.LineBasicMaterial({ color: theme.rulings1, linewidth: 1 });
+                const mat1 = new THREE.LineBasicMaterial({ color: theme.rulings1, lineWidth: 1 });
                 group.add(new THREE.Line(geo1, mat1));
                 
                 const geo2 = new THREE.BufferGeometry().setFromPoints(points2);
-                const mat2 = new THREE.LineBasicMaterial({ color: theme.rulings2, linewidth: 1 });
+                const mat2 = new THREE.LineBasicMaterial({ color: theme.rulings2, lineWidth: 1 });
                 group.add(new THREE.Line(geo2, mat2));
             }
             

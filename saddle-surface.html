@@ -682,7 +682,7 @@
                     if (Math.abs(y2) <= actualRange) line2Points.push(new THREE.Vector3(t, 0, y2));
                 }
                 
-                const material = new THREE.LineBasicMaterial({ color: color, linewidth: lineWidth });
+                const material = new THREE.LineBasicMaterial({ color: color, lineWidth: lineWidth });
                 
                 if (line1Points.length > 0) {
                     group.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(line1Points), material.clone()));
@@ -696,7 +696,7 @@
                 const startX = a * Math.sqrt(zValue);
                 if (startX > actualRange) return group;
                 
-                const material = new THREE.LineBasicMaterial({ color: color, linewidth: lineWidth });
+                const material = new THREE.LineBasicMaterial({ color: color, lineWidth: lineWidth });
                 
                 // 右支 - 上半
                 const rightTopPoints = [];
@@ -747,7 +747,7 @@
                 const startY = b * Math.sqrt(-zValue);
                 if (startY > actualRange) return group;
                 
-                const material = new THREE.LineBasicMaterial({ color: color, linewidth: lineWidth });
+                const material = new THREE.LineBasicMaterial({ color: color, lineWidth: lineWidth });
                 
                 // 上支 - 右半
                 const topRightPoints = [];
@@ -862,7 +862,7 @@
                 material = new THREE.MeshPhongMaterial({
                     vertexColors: true,
                     transparent: true,
-                    opacity: params.opacity * 0.25,
+                    opacity: params.opacity,
                     side: THREE.DoubleSide
                 });
             } else {
