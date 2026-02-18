@@ -1,0 +1,949 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>抛物面 3D 可视化</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- KaTeX -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            width: 100vw;
+            height: 100vh;
+            background: #0a0a0a;
+            overflow: hidden;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        }
+        
+        #canvas-container {
+            width: 100%;
+            height: 100%;
+        }
+        
+        /* 控制按钮 */
+        .controls {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            display: flex;
+            gap: 12px;
+        }
+        
+        .btn-wrapper {
+            position: relative;
+        }
+        
+        .btn {
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            border: none;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.1em;
+            transition: all 0.3s ease;
+            color: #000;
+        }
+        
+        .btn-hint {
+            background: linear-gradient(135deg, #00d4ff, #ff6b6b);
+        }
+        
+        .btn-settings {
+            background: linear-gradient(135deg, #00d4ff, #0099cc);
+        }
+        
+        .btn:hover {
+            transform: scale(1.1);
+            box-shadow: 0 5px 20px rgba(0, 212, 255, 0.4);
+        }
+        
+        .tooltip {
+            position: absolute;
+            right: 52px;
+            top: 50%;
+            transform: translateY(-50%);
+            padding: 5px 10px;
+            background: rgba(0, 0, 0, 0.8);
+            color: rgba(255, 255, 255, 0.9);
+            font-size: 0.7em;
+            white-space: nowrap;
+            border-radius: 4px;
+            opacity: 0;
+            visibility: hidden;
+            transition: all 0.3s ease;
+            pointer-events: none;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        .btn-wrapper:hover .tooltip {
+            opacity: 1;
+            visibility: visible;
+        }
+        
+        /* 参数面板 */
+        .panel {
+            position: absolute;
+            bottom: 80px;
+            right: 20px;
+            width: 300px;
+            background: rgba(20, 20, 30, 0.95);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 16px;
+            padding: 20px;
+            opacity: 0;
+            visibility: hidden;
+            transition: all 0.3s ease;
+            max-height: calc(100vh - 100px);
+            overflow-y: auto;
+        }
+        
+        /* KaTeX 公式样式 */
+        .formula-display {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 8px;
+            padding: 10px;
+            margin-bottom: 16px;
+            text-align: center;
+            border-left: 3px solid var(--primary-color, #00d4ff);
+        }
+        .formula-display .katex {
+            font-size: 1.1em;
+            color: #ffd93d;
+        }
+        
+        .panel.active {
+            opacity: 1;
+            visibility: visible;
+        }
+        
+        .panel-header {
+            display: grid;
+            grid-template-columns: 36px 1fr 36px;
+            align-items: center;
+            margin-bottom: 16px;
+            padding-bottom: 12px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        .panel-icon {
+            width: 32px;
+            height: 32px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #00d4ff;
+            font-size: 1em;
+        }
+        
+        .panel-title {
+            color: #00d4ff;
+            font-size: 0.95em;
+            font-weight: 600;
+            text-align: center;
+        }
+        
+        .panel-close {
+            background: none;
+            border: none;
+            color: rgba(255, 255, 255, 0.5);
+            font-size: 1.3em;
+            cursor: pointer;
+        }
+        
+        .param-group {
+            margin-bottom: 14px;
+        }
+        
+        .param-label {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 6px;
+            font-size: 0.75em;
+            color: rgba(255, 255, 255, 0.8);
+        }
+        
+        .param-value {
+            color: #ffd93d;
+            font-family: monospace;
+        }
+        
+        .slider {
+            width: 100%;
+            height: 5px;
+            border-radius: 3px;
+            background: rgba(255, 255, 255, 0.1);
+            outline: none;
+            -webkit-appearance: none;
+        }
+        
+        .slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #00d4ff;
+            cursor: pointer;
+        }
+        
+        select {
+            width: 100%;
+            padding: 8px;
+            border-radius: 6px;
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            color: #fff;
+            font-size: 0.8em;
+        }
+        
+        select option {
+            background: #1a1a2e;
+        }
+        
+        /* 图标开关组 - 1x4横向排列 */
+        .toggle-group {
+            display: flex;
+            justify-content: center;
+            gap: 12px;
+            margin-bottom: 16px;
+            padding: 10px;
+            background: rgba(255, 255, 255, 0.03);
+            border-radius: 12px;
+        }
+        
+        .toggle-item {
+            position: relative;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .toggle-item:hover {
+            transform: translateY(-3px);
+        }
+        
+        .toggle-icon {
+            width: 44px;
+            height: 44px;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.1em;
+            transition: all 0.3s ease;
+        }
+        
+        .toggle-icon.active {
+            background: linear-gradient(135deg, #00d4ff, #ff6b6b);
+            color: #000;
+            box-shadow: 0 4px 20px rgba(0, 212, 255, 0.4);
+        }
+        
+        .toggle-icon.inactive {
+            background: rgba(255, 255, 255, 0.08);
+            color: rgba(255, 255, 255, 0.35);
+        }
+        
+        .toggle-item:hover {
+            transform: translateY(-3px) scale(1.05);
+        }
+        
+        .toggle-tooltip {
+            position: absolute;
+            bottom: 100%;
+            left: 50%;
+            transform: translateX(-50%);
+            margin-bottom: 8px;
+            padding: 5px 10px;
+            background: rgba(0, 0, 0, 0.9);
+            color: rgba(255, 255, 255, 0.9);
+            font-size: 0.7em;
+            white-space: nowrap;
+            border-radius: 6px;
+            opacity: 0;
+            visibility: hidden;
+            transition: all 0.3s ease;
+            pointer-events: none;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            z-index: 100;
+        }
+        
+        .toggle-tooltip::after {
+            content: '';
+            position: absolute;
+            top: 100%;
+            left: 50%;
+            transform: translateX(-50%);
+            border: 5px solid transparent;
+            border-top-color: rgba(0, 0, 0, 0.9);
+        }
+        
+        .toggle-item:hover .toggle-tooltip {
+            opacity: 1;
+            visibility: visible;
+        }
+        
+        /* 显示模式选择器 - 分段控制器风格 */
+        .mode-selector {
+            display: flex;
+            padding: 4px;
+            background: rgba(0, 0, 0, 0.4);
+            border-radius: 12px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        .mode-item {
+            position: relative;
+            flex: 1;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1em;
+            cursor: pointer;
+            transition: all 0.25s ease;
+            background: transparent;
+            color: rgba(255, 255, 255, 0.5);
+            border-radius: 8px;
+        }
+        
+        .mode-item:first-child {
+            border-radius: 8px 2px 2px 8px;
+        }
+        
+        .mode-item:last-child {
+            border-radius: 2px 8px 8px 2px;
+        }
+        
+        .mode-item:hover {
+            color: rgba(255, 255, 255, 0.8);
+        }
+        
+        .mode-item.active {
+            background: linear-gradient(135deg, #00d4ff, #ff6b6b);
+            color: #000;
+            box-shadow: 0 2px 8px rgba(0, 212, 255, 0.3);
+        }
+        
+        .mode-tooltip {
+            position: absolute;
+            bottom: 100%;
+            left: 50%;
+            transform: translateX(-50%);
+            margin-bottom: 8px;
+            padding: 5px 10px;
+            background: rgba(0, 0, 0, 0.9);
+            color: rgba(255, 255, 255, 0.9);
+            font-size: 0.7em;
+            white-space: nowrap;
+            border-radius: 6px;
+            opacity: 0;
+            visibility: hidden;
+            transition: all 0.3s ease;
+            pointer-events: none;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            z-index: 100;
+        }
+        
+        .mode-tooltip::after {
+            content: '';
+            position: absolute;
+            top: 100%;
+            left: 50%;
+            transform: translateX(-50%);
+            border: 5px solid transparent;
+            border-top-color: rgba(0, 0, 0, 0.9);
+        }
+        
+        .mode-item:hover .mode-tooltip {
+            opacity: 1;
+            visibility: visible;
+        }
+        
+        .color-presets {
+            display: flex;
+            gap: 8px;
+            margin-top: 8px;
+        }
+        
+        .color-dot {
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            cursor: pointer;
+            border: 2px solid transparent;
+            transition: all 0.2s;
+        }
+        
+        .color-dot:hover {
+            transform: scale(1.1);
+        }
+        
+        .color-dot.active {
+            border-color: #fff;
+            box-shadow: 0 0 10px currentColor;
+        }
+    </style>
+</head>
+<body>
+    <div id="canvas-container"></div>
+    
+    <div class="controls">
+        <div class="btn-wrapper">
+            <button class="btn btn-hint"><i class="fas fa-hand-pointer"></i></button>
+            <span class="tooltip">拖动旋转 滚轮缩放</span>
+        </div>
+        <div class="btn-wrapper">
+            <button class="btn btn-settings" onclick="togglePanel()"><i class="fas fa-sliders-h"></i></button>
+            <span class="tooltip">参数设置</span>
+        </div>
+    </div>
+    
+    <div class="panel" id="panel">
+        <div class="panel-header">
+            <div class="panel-icon"><i class="fas fa-sliders-h"></i></div>
+            <span class="panel-title">椭圆抛物面</span>
+            <button class="panel-close" onclick="togglePanel()">&times;</button>
+        </div>
+        
+        <!-- 数学公式 -->
+        <div class="formula-display" id="formula">
+            $$z = \\frac{x^2}{a^2} + \\frac{y^2}{b^2}$$
+        </div>
+        
+        <div class="param-group">
+            <div class="param-label">
+                <span>参数 a</span>
+                <span class="param-value" id="val-a">2.0</span>
+            </div>
+            <input type="range" class="slider" id="param-a" min="0.5" max="4" step="0.1" value="2">
+        </div>
+        
+        <div class="param-group">
+            <div class="param-label">
+                <span>参数 b</span>
+                <span class="param-value" id="val-b">2.0</span>
+            </div>
+            <input type="range" class="slider" id="param-b" min="0.5" max="4" step="0.1" value="2">
+        </div>
+        
+        <div class="param-group">
+            <div class="param-label">
+                <span>透明度</span>
+                <span class="param-value" id="val-opacity">1.0</span>
+            </div>
+            <input type="range" class="slider" id="param-opacity" min="0.1" max="1" step="0.1" value="1">
+        </div>
+        
+        <!-- 图标开关组 -->
+        <div class="toggle-group">
+            <div class="toggle-item" onclick="toggleSwitch('show-axes')">
+                <div class="toggle-icon inactive" id="icon-show-axes">
+                    <i class="fas fa-arrows-alt"></i>
+                </div>
+                <span class="toggle-tooltip">显示坐标轴</span>
+            </div>
+            
+            <div class="toggle-item" onclick="toggleSwitch('show-vertex')">
+                <div class="toggle-icon inactive" id="icon-show-vertex">
+                    <i class="fas fa-bullseye"></i>
+                </div>
+                <span class="toggle-tooltip">显示顶点</span>
+            </div>
+            
+            <div class="toggle-item" onclick="toggleSwitch('show-contours')">
+                <div class="toggle-icon inactive" id="icon-show-contours">
+                    <i class="fas fa-layer-group"></i>
+                </div>
+                <span class="toggle-tooltip">显示等高线</span>
+            </div>
+            
+            <div class="toggle-item" onclick="toggleSwitch('auto-rotate')">
+                <div class="toggle-icon active" id="icon-auto-rotate">
+                    <i class="fas fa-sync-alt"></i>
+                </div>
+                <span class="toggle-tooltip">自动旋转</span>
+            </div>
+        </div>
+        
+        <!-- 显示模式图标单选 -->
+        <div class="param-group">
+            <div class="mode-selector">
+                <div class="mode-item active" data-mode="surface" onclick="setMode('surface')">
+                    <i class="fas fa-fill-drip"></i>
+                    <span class="mode-tooltip">彩色表面</span>
+                </div>
+                <div class="mode-item" data-mode="wireframe" onclick="setMode('wireframe')">
+                    <i class="fas fa-border-all"></i>
+                    <span class="mode-tooltip">线框模式</span>
+                </div>
+                <div class="mode-item" data-mode="gradient" onclick="setMode('gradient')">
+                    <i class="fas fa-layer-group"></i>
+                    <span class="mode-tooltip">高度渐变</span>
+                </div>
+            </div>
+        </div>
+        
+        <div class="param-group">
+            <div class="color-presets">
+                <div class="color-dot active" style="background: linear-gradient(135deg, #00d4ff, #ff6b6b);" onclick="setTheme('cyan-red', this)"></div>
+                <div class="color-dot" style="background: linear-gradient(135deg, #43e97b, #38f9d7);" onclick="setTheme('green', this)"></div>
+                <div class="color-dot" style="background: linear-gradient(135deg, #fa709a, #fee140);" onclick="setTheme('pink-yellow', this)"></div>
+                <div class="color-dot" style="background: linear-gradient(135deg, #667eea, #764ba2);" onclick="setTheme('purple', this)"></div>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        // 颜色主题
+        const themes = {
+            'cyan-red': { low: 0x00d4ff, high: 0xff6b6b, vertex: 0xffd93d },
+            'green': { low: 0x43e97b, high: 0x38f9d7, vertex: 0xffd93d },
+            'pink-yellow': { low: 0xfa709a, high: 0xfee140, vertex: 0x00d4ff },
+            'purple': { low: 0x667eea, high: 0x764ba2, vertex: 0xffd93d }
+        };
+        
+        let currentTheme = 'cyan-red';
+        let scene, camera, renderer, controls;
+        let params = {
+            a: 2, b: 2, range: 3, segments: 60,
+            opacity: 1, mode: 'surface', autoRotate: true,
+            showAxes: false, showVertex: false, showContours: false
+        };
+        
+        // 创建抛物面
+        function createGeometry() {
+            const geometry = new THREE.BufferGeometry();
+            const vertices = [], colors = [], indices = [];
+            const theme = themes[currentTheme];
+            const colorLow = new THREE.Color(theme.low);
+            const colorHigh = new THREE.Color(theme.high);
+            
+            for (let i = 0; i <= params.segments; i++) {
+                for (let j = 0; j <= params.segments; j++) {
+                    const x = (i / params.segments - 0.5) * 2 * params.range;
+                    const y = (j / params.segments - 0.5) * 2 * params.range;
+                    const z = (x * x) / (params.a * params.a) + (y * y) / (params.b * params.b);
+                    
+                    vertices.push(x, z, y);
+                    
+                    // 根据显示模式计算颜色
+                    if (params.mode === 'gradient') {
+                        // 高度渐变 - 基于Z值（底部到顶部的纯渐变）
+                        const maxZ = (params.range * params.range) / (Math.min(params.a, params.b) ** 2) * 2;
+                        const t = Math.min(z / maxZ, 1);
+                        const c = colorLow.clone().lerp(colorHigh, t);
+                        colors.push(c.r, c.g, c.b);
+                    } else if (params.mode === 'surface') {
+                        // 彩色表面 - X方向渐变（无边界拼接）
+                        const t = (x / params.range + 1) / 2; // 0到1
+                        // 使用主题颜色进行渐变
+                        const c = colorLow.clone().lerp(colorHigh, Math.max(0, Math.min(1, t)));
+                        colors.push(c.r, c.g, c.b);
+                    } else {
+                        // 线框模式 - 使用单色
+                        const c = colorLow;
+                        colors.push(c.r, c.g, c.b);
+                    }
+                }
+            }
+            
+            for (let i = 0; i < params.segments; i++) {
+                for (let j = 0; j < params.segments; j++) {
+                    const a = i * (params.segments + 1) + j;
+                    const b = a + 1;
+                    const c = (i + 1) * (params.segments + 1) + j;
+                    const d = c + 1;
+                    indices.push(a, c, b, b, c, d);
+                }
+            }
+            
+            geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+            geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+            geometry.setIndex(indices);
+            geometry.computeVertexNormals();
+            return geometry;
+        }
+        
+        // 创建顶点标记
+        function createVertex() {
+            const group = new THREE.Group();
+            const theme = themes[currentTheme];
+            
+            const sphere = new THREE.Mesh(
+                new THREE.SphereGeometry(0.1, 32, 32),
+                new THREE.MeshPhongMaterial({
+                    color: theme.vertex,
+                    emissive: theme.vertex,
+                    emissiveIntensity: 0.5
+                })
+            );
+            group.add(sphere);
+            
+            const ring = new THREE.Mesh(
+                new THREE.RingGeometry(0.15, 0.2, 32),
+                new THREE.MeshBasicMaterial({
+                    color: theme.vertex,
+                    transparent: true,
+                    opacity: 0.6,
+                    side: THREE.DoubleSide
+                })
+            );
+            ring.rotation.x = -Math.PI / 2;
+            group.add(ring);
+            
+            return group;
+        }
+        
+        // 创建坐标轴
+        function createAxes() {
+            const group = new THREE.Group();
+            const materials = [
+                new THREE.LineBasicMaterial({ color: 0xff4444 }), // X
+                new THREE.LineBasicMaterial({ color: 0x44ff44 }), // Y
+                new THREE.LineBasicMaterial({ color: 0x4444ff })  // Z
+            ];
+            
+            const r = params.range * 1.3;
+            
+            // X
+            group.add(new THREE.Line(
+                new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-r, 0, 0), new THREE.Vector3(r, 0, 0)]),
+                materials[0]
+            ));
+            // Y
+            group.add(new THREE.Line(
+                new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, -r), new THREE.Vector3(0, 0, r)]),
+                materials[1]
+            ));
+            // Z
+            group.add(new THREE.Line(
+                new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, -0.5, 0), new THREE.Vector3(0, r * 0.8, 0)]),
+                materials[2]
+            ));
+            
+            return group;
+        }
+        
+        // 创建等高线
+        function createContours() {
+            const group = new THREE.Group();
+            const theme = themes[currentTheme];
+            
+            // 添加过原点的参考平面 (z=0)
+            const originPlane = new THREE.Mesh(
+                new THREE.PlaneGeometry(params.range * 2.2, params.range * 2.2),
+                new THREE.MeshBasicMaterial({
+                    color: theme.vertex,
+                    transparent: true,
+                    opacity: 0.08,
+                    side: THREE.DoubleSide
+                })
+            );
+            originPlane.rotation.x = -Math.PI / 2;
+            originPlane.position.y = 0;
+            group.add(originPlane);
+            
+            for (let z = 1; z <= 3; z++) {
+                const a = params.a * Math.sqrt(z);
+                const b = params.b * Math.sqrt(z);
+                if (a > params.range || b > params.range) continue;
+                
+                const points = [];
+                for (let i = 0; i <= 100; i++) {
+                    const theta = (i / 100) * Math.PI * 2;
+                    points.push(new THREE.Vector3(a * Math.cos(theta), z, b * Math.sin(theta)));
+                }
+                
+                group.add(new THREE.Line(
+                    new THREE.BufferGeometry().setFromPoints(points),
+                    new THREE.LineBasicMaterial({ color: theme.low, linewidth: 3 })
+                ));
+                
+                // 参考面
+                const plane = new THREE.Mesh(
+                    new THREE.PlaneGeometry(params.range * 2.2, params.range * 2.2),
+                    new THREE.MeshBasicMaterial({
+                        color: theme.low,
+                        transparent: true,
+                        opacity: 0.12,
+                        side: THREE.DoubleSide
+                    })
+                );
+                plane.rotation.x = -Math.PI / 2;
+                plane.position.y = z;
+                group.add(plane);
+            }
+            
+            return group;
+        }
+        
+        // 更新场景
+        function update() {
+            // 清除旧对象
+            ['mesh', 'vertex', 'axes', 'contours'].forEach(name => {
+                const obj = scene.getObjectByName(name);
+                if (obj) scene.remove(obj);
+            });
+            
+            // 抛物面
+            const geometry = createGeometry();
+            let material;
+            
+            if (params.mode === 'wireframe') {
+                material = new THREE.MeshBasicMaterial({
+                    color: themes[currentTheme].low,
+                    wireframe: true,
+                    transparent: true,
+                    opacity: params.opacity
+                });
+            } else if (params.mode === 'gradient') {
+                material = new THREE.MeshPhongMaterial({
+                    vertexColors: true,
+                    side: THREE.DoubleSide,
+                    shininess: 100,
+                    transparent: params.opacity < 1,
+                    opacity: params.opacity
+                });
+            } else {
+                // surface模式
+                material = new THREE.MeshPhongMaterial({
+                    vertexColors: true,
+                    side: THREE.DoubleSide,
+                    shininess: 100,
+                    transparent: params.opacity < 1,
+                    opacity: params.opacity
+                });
+            }
+            
+            const mesh = new THREE.Mesh(geometry, material);
+            mesh.name = 'mesh';
+            scene.add(mesh);
+            
+            if (params.showVertex) {
+                const vertex = createVertex();
+                vertex.name = 'vertex';
+                scene.add(vertex);
+            }
+            
+            if (params.showAxes) {
+                const axes = createAxes();
+                axes.name = 'axes';
+                scene.add(axes);
+            }
+            
+            if (params.showContours) {
+                const contours = createContours();
+                contours.name = 'contours';
+                scene.add(contours);
+            }
+        }
+        
+        // 动态光源
+        let lights = [];
+        
+        // 初始化
+        function init() {
+            const container = document.getElementById('canvas-container');
+            
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x0a0a0a);
+            
+            camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+            // 调整相机使顶点位于视图下1/3处
+            camera.position.set(6, 7, 6);
+            camera.lookAt(0, 2, 0);
+            
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(window.devicePixelRatio);
+            container.appendChild(renderer.domElement);
+            
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.autoRotate = params.autoRotate;
+            controls.autoRotateSpeed = 1;
+            
+            // 基础环境光
+            scene.add(new THREE.AmbientLight(0x404040, 0.6));
+            
+            // 半球光 - 提供更自然的环境照明
+            const hemiLight = new THREE.HemisphereLight(0x00d4ff, 0xff6b6b, 0.4);
+            scene.add(hemiLight);
+            lights.push({ light: hemiLight, type: 'hemi' });
+            
+            // 主方向光
+            const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+            dirLight.position.set(5, 10, 7);
+            dirLight.castShadow = true;
+            scene.add(dirLight);
+            
+            // 动态彩色点光源 - 青色
+            const pointLight1 = new THREE.PointLight(0x00d4ff, 1.2, 20);
+            pointLight1.position.set(5, 4, 5);
+            scene.add(pointLight1);
+            lights.push({ light: pointLight1, type: 'point', speed: 0.5, radius: 5, offset: 0 });
+            
+            // 动态彩色点光源 - 红色
+            const pointLight2 = new THREE.PointLight(0xff6b6b, 1.2, 20);
+            pointLight2.position.set(-5, 3, -5);
+            scene.add(pointLight2);
+            lights.push({ light: pointLight2, type: 'point', speed: 0.4, radius: 6, offset: Math.PI });
+            
+            // 动态彩色点光源 - 黄色
+            const pointLight3 = new THREE.PointLight(0xffd93d, 0.8, 15);
+            pointLight3.position.set(0, 4, 0);
+            scene.add(pointLight3);
+            lights.push({ light: pointLight3, type: 'point', speed: 0.6, radius: 4, offset: Math.PI / 2 });
+            
+            // 聚光灯 - 突出曲面轮廓
+            const spotLight = new THREE.SpotLight(0xffffff, 0.6);
+            spotLight.position.set(0, 8, 0);
+            spotLight.angle = Math.PI / 6;
+            spotLight.penumbra = 0.5;
+            spotLight.decay = 2;
+            spotLight.distance = 50;
+            scene.add(spotLight);
+            lights.push({ light: spotLight, type: 'spot' });
+            
+            update();
+            animate();
+            
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+        }
+        
+        function animate() {
+            requestAnimationFrame(animate);
+            
+            const time = Date.now() * 0.001;
+            
+            // 动态光源动画
+            lights.forEach(item => {
+                if (item.type === 'point') {
+                    // 点光源围绕中心旋转
+                    item.light.position.x = Math.cos(time * item.speed + item.offset) * item.radius;
+                    item.light.position.z = Math.sin(time * item.speed + item.offset) * item.radius;
+                    item.light.position.y = 3 + Math.sin(time * item.speed * 0.5) * 1.5;
+                } else if (item.type === 'spot') {
+                    // 聚光灯缓慢摆动
+                    item.light.position.x = Math.sin(time * 0.2) * 2;
+                    item.light.position.z = Math.cos(time * 0.2) * 2;
+                    item.light.target.position.set(0, 0, 0);
+                    item.light.target.updateMatrixWorld();
+                }
+            });
+            
+            controls.update();
+            renderer.render(scene, camera);
+        }
+        
+        // UI 交互
+        function togglePanel() {
+            document.getElementById('panel').classList.toggle('active');
+        }
+        
+        function setTheme(theme, element) {
+            currentTheme = theme;
+            document.querySelectorAll('.color-dot').forEach(d => d.classList.remove('active'));
+            element.classList.add('active');
+            update();
+        }
+        
+        // 事件监听
+        document.getElementById('param-a').addEventListener('input', (e) => {
+            params.a = parseFloat(e.target.value);
+            document.getElementById('val-a').textContent = params.a.toFixed(1);
+            update();
+        });
+        
+        document.getElementById('param-b').addEventListener('input', (e) => {
+            params.b = parseFloat(e.target.value);
+            document.getElementById('val-b').textContent = params.b.toFixed(1);
+            update();
+        });
+        
+        document.getElementById('param-opacity').addEventListener('input', (e) => {
+            params.opacity = parseFloat(e.target.value);
+            document.getElementById('val-opacity').textContent = params.opacity.toFixed(1);
+            update();
+        });
+        
+        // 显示模式切换函数
+        function setMode(mode) {
+            params.mode = mode;
+            
+            // 更新图标状态
+            document.querySelectorAll('.mode-item').forEach(item => {
+                if (item.dataset.mode === mode) {
+                    item.classList.add('active');
+                } else {
+                    item.classList.remove('active');
+                }
+            });
+            
+            update();
+        }
+        
+        // 开关切换函数
+        function toggleSwitch(type) {
+            const icon = document.getElementById(`icon-${type}`);
+            const isActive = icon.classList.contains('active');
+            
+            // 切换样式
+            if (isActive) {
+                icon.classList.remove('active');
+                icon.classList.add('inactive');
+            } else {
+                icon.classList.remove('inactive');
+                icon.classList.add('active');
+            }
+            
+            // 更新参数
+            switch(type) {
+                case 'auto-rotate':
+                    params.autoRotate = !isActive;
+                    controls.autoRotate = params.autoRotate;
+                    break;
+                case 'show-axes':
+                    params.showAxes = !isActive;
+                    update();
+                    break;
+                case 'show-vertex':
+                    params.showVertex = !isActive;
+                    update();
+                    break;
+                case 'show-contours':
+                    params.showContours = !isActive;
+                    update();
+                    break;
+            }
+        }
+        
+        // 初始化 KaTeX
+        document.addEventListener("DOMContentLoaded", function() {
+            if (typeof katex !== 'undefined') {
+                katex.render("z = \\dfrac{x^2}{a^2} + \\dfrac{y^2}{b^2}", document.getElementById('formula'));
+            }
+        });
+        
+        // 初始化
+        init();
+    </script>
+</body>
+</html>
