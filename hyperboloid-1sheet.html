@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>单叶双曲面 - 3D可视化</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; overflow: hidden; background: #0a0a0a; }
+        #canvas-container { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 1; }
+        
+        /* Controls */
+        .controls { position: fixed; bottom: 20px; right: 20px; display: flex; gap: 10px; z-index: 100; }
+        .btn { width: 44px; height: 44px; border-radius: 50%; border: none; background: linear-gradient(135deg, #00d4ff, #ff6b6b); color: #000; font-size: 1.1em; cursor: pointer; box-shadow: 0 4px 15px rgba(0, 212, 255, 0.3); transition: all 0.3s ease; display: flex; align-items: center; justify-content: center; }
+        .btn:hover { transform: translateY(-3px) scale(1.1); box-shadow: 0 6px 20px rgba(0, 212, 255, 0.4); }
+        .btn-wrapper { position: relative; }
+        .tooltip { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); margin-bottom: 8px; padding: 6px 10px; background: rgba(0, 0, 0, 0.9); color: rgba(255, 255, 255, 0.9); font-size: 0.75em; white-space: nowrap; border-radius: 6px; opacity: 0; visibility: hidden; transition: all 0.3s ease; pointer-events: none; border: 1px solid rgba(255, 255, 255, 0.1); }
+        .btn-wrapper:hover .tooltip { opacity: 1; visibility: visible; }
+        
+        /* Panel */
+        .panel { position: fixed; bottom: 80px; right: 20px; width: 320px; max-height: calc(100vh - 100px); overflow-y: auto; background: rgba(20, 20, 30, 0.85); backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 16px; padding: 20px; color: #fff; z-index: 99; transform: translateX(150%); transition: transform 0.3s ease; }
+        .panel.active { transform: translateX(0); }
+        
+        /* Panel Header */
+        .panel-header { display: grid; grid-template-columns: 36px 1fr 36px; align-items: center; margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
+        .panel-icon { width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; color: #00d4ff; font-size: 1em; }
+        .panel-title { color: #00d4ff; font-size: 0.95em; font-weight: 600; text-align: center; }
+        .panel-close { background: none; border: none; color: rgba(255, 255, 255, 0.5); font-size: 1.3em; cursor: pointer; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; transition: color 0.3s; }
+        .panel-close:hover { color: #ff6b6b; }
+        
+        /* Formula Display */
+        .formula-display { text-align: center; padding: 12px; background: rgba(255, 255, 255, 0.05); border-radius: 10px; margin-bottom: 16px; font-size: 0.85em; }
+        
+        /* Parameter Groups */
+        .param-group { margin-bottom: 16px; }
+        .param-label { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 0.85em; color: rgba(255, 255, 255, 0.8); }
+        .param-value { color: #00d4ff; font-family: monospace; font-weight: 600; }
+        
+        /* Slider */
+        .slider { width: 100%; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.1); outline: none; -webkit-appearance: none; }
+        .slider::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%; background: linear-gradient(135deg, #00d4ff, #ff6b6b); cursor: pointer; box-shadow: 0 2px 10px rgba(0, 212, 255, 0.4); transition: transform 0.2s; }
+        .slider::-webkit-slider-thumb:hover { transform: scale(1.2); }
+        
+        /* Toggle Group */
+        .toggle-group { display: flex; justify-content: center; gap: 12px; padding: 10px; background: rgba(255, 255, 255, 0.03); border-radius: 12px; margin-bottom: 16px; }
+        .toggle-item { position: relative; width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 1.1em; cursor: pointer; transition: all 0.3s ease; background: rgba(255, 255, 255, 0.08); color: rgba(255, 255, 255, 0.35); }
+        .toggle-item:hover { transform: translateY(-3px) scale(1.05); }
+        .toggle-item.active { background: linear-gradient(135deg, #00d4ff, #ff6b6b); color: #000; box-shadow: 0 4px 20px rgba(0, 212, 255, 0.4); }
+        .toggle-tooltip { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); margin-bottom: 8px; padding: 5px 10px; background: rgba(0, 0, 0, 0.9); color: rgba(255, 255, 255, 0.9); font-size: 0.7em; white-space: nowrap; border-radius: 6px; opacity: 0; visibility: hidden; transition: all 0.3s ease; pointer-events: none; border: 1px solid rgba(255, 255, 255, 0.1); z-index: 100; }
+        .toggle-tooltip::after { content: ''; position: absolute; top: 100%; left: 50%; transform: translateX(-50%); border: 5px solid transparent; border-top-color: rgba(0, 0, 0, 0.9); }
+        .toggle-item:hover .toggle-tooltip { opacity: 1; visibility: visible; }
+        
+        /* Mode Selector */
+        .mode-selector { display: flex; padding: 4px; background: rgba(0, 0, 0, 0.4); border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.1); margin-bottom: 16px; }
+        .mode-item { position: relative; flex: 1; height: 40px; display: flex; align-items: center; justify-content: center; font-size: 1em; cursor: pointer; transition: all 0.25s ease; background: transparent; color: rgba(255, 255, 255, 0.5); border-radius: 8px; }
+        .mode-item:first-child { border-radius: 8px 2px 2px 8px; }
+        .mode-item:last-child { border-radius: 2px 8px 8px 2px; }
+        .mode-item:hover { color: rgba(255, 255, 255, 0.8); }
+        .mode-item.active { background: linear-gradient(135deg, #00d4ff, #ff6b6b); color: #000; box-shadow: 0 2px 8px rgba(0, 212, 255, 0.3); }
+        .mode-tooltip { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); margin-bottom: 8px; padding: 5px 10px; background: rgba(0, 0, 0, 0.9); color: rgba(255, 255, 255, 0.9); font-size: 0.7em; white-space: nowrap; border-radius: 6px; opacity: 0; visibility: hidden; transition: all 0.3s ease; pointer-events: none; border: 1px solid rgba(255, 255, 255, 0.1); z-index: 100; }
+        .mode-tooltip::after { content: ''; position: absolute; top: 100%; left: 50%; transform: translateX(-50%); border: 5px solid transparent; border-top-color: rgba(0, 0, 0, 0.9); }
+        .mode-item:hover .mode-tooltip { opacity: 1; visibility: visible; }
+        
+        /* Color Presets */
+        .color-presets { display: flex; justify-content: center; gap: 8px; }
+        .color-dot { width: 24px; height: 24px; border-radius: 50%; cursor: pointer; border: 2px solid transparent; transition: all 0.2s; }
+        .color-dot:hover { transform: scale(1.1); }
+        .color-dot.active { border-color: #fff; box-shadow: 0 0 10px currentColor; }
+    </style>
+</head>
+<body>
+    <div id="canvas-container"></div>
+    
+    <div class="controls">
+        <div class="btn-wrapper">
+            <button class="btn btn-hint"><i class="fas fa-hand-pointer"></i></button>
+            <span class="tooltip">拖动旋转 滚轮缩放</span>
+        </div>
+        <div class="btn-wrapper">
+            <button class="btn btn-settings" onclick="togglePanel()"><i class="fas fa-sliders-h"></i></button>
+            <span class="tooltip">参数设置</span>
+        </div>
+    </div>
+    
+    <div class="panel" id="panel">
+        <div class="panel-header">
+            <div class="panel-icon"><i class="fas fa-sliders-h"></i></div>
+            <span class="panel-title">单叶双曲面</span>
+            <button class="panel-close" onclick="togglePanel()">&times;</button>
+        </div>
+        
+        <div class="formula-display" id="formula"></div>
+        
+        <div class="param-group">
+            <div class="param-label">
+                <span>长半轴 a</span>
+                <span class="param-value" id="val-a">2.0</span>
+            </div>
+            <input type="range" class="slider" id="param-a" min="0.5" max="4" step="0.1" value="2">
+        </div>
+        
+        <div class="param-group">
+            <div class="param-label">
+                <span>短半轴 b</span>
+                <span class="param-value" id="val-b">2.0</span>
+            </div>
+            <input type="range" class="slider" id="param-b" min="0.5" max="4" step="0.1" value="2">
+        </div>
+        
+        <div class="param-group">
+            <div class="param-label">
+                <span>轴向系数 c</span>
+                <span class="param-value" id="val-c">1.5</span>
+            </div>
+            <input type="range" class="slider" id="param-c" min="0.5" max="3" step="0.1" value="1.5">
+        </div>
+        
+        <div class="param-group">
+            <div class="param-label">
+                <span>高度范围</span>
+                <span class="param-value" id="val-height">2.5</span>
+            </div>
+            <input type="range" class="slider" id="param-height" min="1" max="5" step="0.1" value="2.5">
+        </div>
+        
+        <div class="param-group">
+            <div class="param-label">
+                <span>透明度</span>
+                <span class="param-value" id="val-opacity">1.0</span>
+            </div>
+            <input type="range" class="slider" id="param-opacity" min="0.1" max="1" step="0.1" value="1">
+        </div>
+        
+        <div class="toggle-group">
+            <div class="toggle-item" onclick="toggleSwitch('show-axes')">
+                <i class="fas fa-arrows-alt"></i>
+                <span class="toggle-tooltip">显示坐标轴</span>
+            </div>
+            <div class="toggle-item" onclick="toggleSwitch('show-rulings')">
+                <i class="fas fa-slash"></i>
+                <span class="toggle-tooltip">显示直母线</span>
+            </div>
+            <div class="toggle-item active" onclick="toggleSwitch('auto-rotate')">
+                <i class="fas fa-sync-alt"></i>
+                <span class="toggle-tooltip">自动旋转</span>
+            </div>
+        </div>
+        
+        <div class="param-group">
+            <div class="mode-selector">
+                <div class="mode-item active" data-mode="surface" onclick="setMode('surface')">
+                    <i class="fas fa-fill-drip"></i>
+                    <span class="mode-tooltip">彩色表面</span>
+                </div>
+                <div class="mode-item" data-mode="wireframe" onclick="setMode('wireframe')">
+                    <i class="fas fa-border-all"></i>
+                    <span class="mode-tooltip">线框模式</span>
+                </div>
+                <div class="mode-item" data-mode="gradient" onclick="setMode('gradient')">
+                    <i class="fas fa-rotate-right"></i>
+                    <span class="mode-tooltip">环绕渐变</span>
+                </div>
+                <div class="mode-item" data-mode="height" onclick="setMode('height')">
+                    <i class="fas fa-layer-group"></i>
+                    <span class="mode-tooltip">高度渐变</span>
+                </div>
+            </div>
+        </div>
+        
+        <div class="param-group">
+            <div class="color-presets">
+                <div class="color-dot active" style="background: linear-gradient(135deg, #00d4ff, #ff6b6b);" onclick="setTheme('cyan-red', this)"></div>
+                <div class="color-dot" style="background: linear-gradient(135deg, #43e97b, #38f9d7);" onclick="setTheme('green', this)"></div>
+                <div class="color-dot" style="background: linear-gradient(135deg, #fa709a, #fee140);" onclick="setTheme('pink-yellow', this)"></div>
+                <div class="color-dot" style="background: linear-gradient(135deg, #667eea, #764ba2);" onclick="setTheme('purple', this)"></div>
+                <div class="color-dot" style="background: linear-gradient(135deg, #f97316, #ef4444);" onclick="setTheme('orange-red', this)"></div>
+                <div class="color-dot" style="background: linear-gradient(135deg, #3b82f6, #8b5cf6);" onclick="setTheme('blue-violet', this)"></div>
+                <div class="color-dot" style="background: linear-gradient(135deg, #fbbf24, #92400e);" onclick="setTheme('gold-brown', this)"></div>
+                <div class="color-dot" style="background: linear-gradient(135deg, #14b8a6, #10b981);" onclick="setTheme('teal-green', this)"></div>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        const themes = {
+            'cyan-red': { low: 0x00d4ff, high: 0xff6b6b, rulings1: 0xffd700, rulings2: 0xff69b4 },
+            'green': { low: 0x43e97b, high: 0x38f9d7, rulings1: 0xffd700, rulings2: 0xff69b4 },
+            'pink-yellow': { low: 0xfa709a, high: 0xfee140, rulings1: 0xffd700, rulings2: 0xff69b4 },
+            'purple': { low: 0x667eea, high: 0x764ba2, rulings1: 0xffd700, rulings2: 0xff69b4 },
+            'orange-red': { low: 0xf97316, high: 0xef4444, rulings1: 0xffd700, rulings2: 0xff69b4 },
+            'blue-violet': { low: 0x3b82f6, high: 0x8b5cf6, rulings1: 0xffd700, rulings2: 0xff69b4 },
+            'gold-brown': { low: 0xfbbf24, high: 0x92400e, rulings1: 0xffd700, rulings2: 0xff69b4 },
+            'teal-green': { low: 0x14b8a6, high: 0x10b981, rulings1: 0xffd700, rulings2: 0xff69b4 }
+        };
+        
+        let currentTheme = 'cyan-red';
+        let scene, camera, renderer, controls;
+        let params = {
+            a: 2, b: 2, c: 1.5, height: 2.5, opacity: 1, mode: 'surface',
+            autoRotate: true, showAxes: false, showRulings: false
+        };
+        
+        function init() {
+            const container = document.getElementById('canvas-container');
+            
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x0a0a0a);
+            
+            camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.set(10, 8, 10);
+            camera.lookAt(0, 0, 0);
+            
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(window.devicePixelRatio);
+            container.appendChild(renderer.domElement);
+            
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.autoRotate = params.autoRotate;
+            controls.autoRotateSpeed = 1;
+            
+            scene.add(new THREE.AmbientLight(0x404040, 0.6));
+            scene.add(new THREE.HemisphereLight(0x00d4ff, 0xff6b6b, 0.4));
+            const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+            dirLight.position.set(5, 10, 7);
+            scene.add(dirLight);
+            
+            const pointLight1 = new THREE.PointLight(0x00d4ff, 0.8, 20);
+            pointLight1.position.set(5, 5, 5);
+            scene.add(pointLight1);
+            
+            const pointLight2 = new THREE.PointLight(0xff6b6b, 0.8, 20);
+            pointLight2.position.set(-5, -5, -5);
+            scene.add(pointLight2);
+            
+            update();
+            animate();
+        }
+        
+        function createGeometry() {
+            const a = params.a;
+            const b = params.b;
+            const c = params.c;
+            const h = params.height;
+            
+            const geometry = new THREE.ParametricGeometry((u, v, target) => {
+                u = u * 2 * Math.PI;
+                v = (v - 0.5) * 2 * h;
+                
+                const cosh_v = Math.cosh(v);
+                const sinh_v = Math.sinh(v);
+                
+                const x = a * cosh_v * Math.cos(u);
+                const y = c * sinh_v;
+                const z = b * cosh_v * Math.sin(u);
+                
+                target.set(x, y, z);
+            }, 80, 60);
+            
+            if (params.mode !== 'wireframe') {
+                const positions = geometry.attributes.position;
+                const colors = [];
+                const theme = themes[currentTheme];
+                const color1 = new THREE.Color(theme.low);
+                const color2 = new THREE.Color(theme.high);
+                
+                let minY = Infinity, maxY = -Infinity;
+                if (params.mode === 'height') {
+                    for (let i = 0; i < positions.count; i++) {
+                        const y = positions.getY(i);
+                        minY = Math.min(minY, y);
+                        maxY = Math.max(maxY, y);
+                    }
+                }
+                
+                for (let i = 0; i < positions.count; i++) {
+                    const x = positions.getX(i);
+                    const y = positions.getY(i);
+                    const z = positions.getZ(i);
+                    
+                    let t;
+                    if (params.mode === 'gradient') {
+                        t = (Math.atan2(z, x) / (2 * Math.PI) + 0.5);
+                    } else if (params.mode === 'height') {
+                        t = (y - minY) / (maxY - minY || 1);
+                    } else {
+                        t = (Math.atan2(Math.sqrt(x * x + z * z), y) / Math.PI);
+                    }
+                    
+                    const color = color1.clone().lerp(color2, Math.max(0, Math.min(1, t)));
+                    colors.push(color.r, color.g, color.b);
+                }
+                
+                geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+            }
+            
+            return geometry;
+        }
+        
+        function createRulings() {
+            const group = new THREE.Group();
+            const a = params.a;
+            const b = params.b;
+            const c = params.c;
+            const h = params.height;
+            const theme = themes[currentTheme];
+            
+            const numRulings = 16;
+            
+            for (let i = 0; i < numRulings; i++) {
+                const u0 = (i / numRulings) * 2 * Math.PI;
+                
+                const points1 = [];
+                const points2 = [];
+                
+                for (let t = -h; t <= h; t += 0.1) {
+                    const cosh_t = Math.cosh(t);
+                    const sinh_t = Math.sinh(t);
+                    
+                    const x0 = a * cosh_t * Math.cos(u0);
+                    const y0 = c * sinh_t;
+                    const z0 = b * cosh_t * Math.sin(u0);
+                    
+                    const dx = -a * sinh_t * Math.sin(u0);
+                    const dz = b * sinh_t * Math.cos(u0);
+                    const dy = c * cosh_t;
+                    
+                    const len = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
+                    const nx = dx / len;
+                    const ny = dy / len;
+                    const nz = dz / len;
+                    
+                    const bx = -a * Math.sin(u0);
+                    const bz = b * Math.cos(u0);
+                    const blen = Math.sqrt(bx * bx + bz * bz) || 1;
+                    const bnx = bx / blen;
+                    const bnz = bz / blen;
+                    
+                    const scale = 0.5;
+                    points1.push(new THREE.Vector3(x0 + scale * bnx, y0, z0 + scale * bnz));
+                    points2.push(new THREE.Vector3(x0 - scale * bnx, y0, z0 - scale * bnz));
+                }
+                
+                const geo1 = new THREE.BufferGeometry().setFromPoints(points1);
+                const mat1 = new THREE.LineBasicMaterial({ color: theme.rulings1, linewidth: 1 });
+                group.add(new THREE.Line(geo1, mat1));
+                
+                const geo2 = new THREE.BufferGeometry().setFromPoints(points2);
+                const mat2 = new THREE.LineBasicMaterial({ color: theme.rulings2, linewidth: 1 });
+                group.add(new THREE.Line(geo2, mat2));
+            }
+            
+            return group;
+        }
+        
+        function createAxes() {
+            const group = new THREE.Group();
+            const size = Math.max(params.a, params.b, params.c) * 4;
+            const axesHelper = new THREE.AxesHelper(size);
+            group.add(axesHelper);
+            return group;
+        }
+        
+        function update() {
+            ['mesh', 'rulings', 'axes'].forEach(name => {
+                const obj = scene.getObjectByName(name);
+                if (obj) scene.remove(obj);
+            });
+            
+            const geometry = createGeometry();
+            let material;
+            
+            if (params.mode === 'wireframe') {
+                material = new THREE.MeshBasicMaterial({
+                    color: themes[currentTheme].low,
+                    wireframe: true,
+                    transparent: true,
+                    opacity: params.opacity
+                });
+            } else {
+                material = new THREE.MeshPhongMaterial({
+                    vertexColors: true,
+                    side: THREE.DoubleSide,
+                    transparent: true,
+                    opacity: params.opacity,
+                    shininess: 100
+                });
+            }
+            
+            const mesh = new THREE.Mesh(geometry, material);
+            mesh.name = 'mesh';
+            scene.add(mesh);
+            
+            if (params.showAxes) {
+                const axes = createAxes();
+                axes.name = 'axes';
+                scene.add(axes);
+            }
+            
+            if (params.showRulings) {
+                const rulings = createRulings();
+                rulings.name = 'rulings';
+                scene.add(rulings);
+            }
+        }
+        
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update();
+            renderer.render(scene, camera);
+        }
+        
+        function togglePanel() {
+            document.getElementById('panel').classList.toggle('active');
+        }
+        
+        function toggleSwitch(type) {
+            const item = event.currentTarget;
+            const isActive = item.classList.contains('active');
+            item.classList.toggle('active');
+            
+            const paramMap = {
+                'show-axes': 'showAxes',
+                'show-rulings': 'showRulings',
+                'auto-rotate': 'autoRotate'
+            };
+            
+            const paramKey = paramMap[type] || type;
+            params[paramKey] = !isActive;
+            
+            if (paramKey === 'autoRotate') {
+                controls.autoRotate = !isActive;
+            }
+            
+            update();
+        }
+        
+        function setMode(mode) {
+            params.mode = mode;
+            document.querySelectorAll('.mode-item').forEach(item => {
+                item.classList.toggle('active', item.dataset.mode === mode);
+            });
+            update();
+        }
+        
+        function setTheme(themeName, element) {
+            currentTheme = themeName;
+            document.querySelectorAll('.color-dot').forEach(dot => {
+                dot.classList.remove('active');
+            });
+            element.classList.add('active');
+            update();
+        }
+        
+        document.getElementById('param-a').addEventListener('input', (e) => {
+            params.a = parseFloat(e.target.value);
+            document.getElementById('val-a').textContent = params.a.toFixed(1);
+            update();
+        });
+        
+        document.getElementById('param-b').addEventListener('input', (e) => {
+            params.b = parseFloat(e.target.value);
+            document.getElementById('val-b').textContent = params.b.toFixed(1);
+            update();
+        });
+        
+        document.getElementById('param-c').addEventListener('input', (e) => {
+            params.c = parseFloat(e.target.value);
+            document.getElementById('val-c').textContent = params.c.toFixed(1);
+            update();
+        });
+        
+        document.getElementById('param-height').addEventListener('input', (e) => {
+            params.height = parseFloat(e.target.value);
+            document.getElementById('val-height').textContent = params.height.toFixed(1);
+            update();
+        });
+        
+        document.getElementById('param-opacity').addEventListener('input', (e) => {
+            params.opacity = parseFloat(e.target.value);
+            document.getElementById('val-opacity').textContent = params.opacity.toFixed(1);
+            update();
+        });
+        
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+        
+        init();
+        
+        katex.render(
+            '\\frac{x^2}{a^2} + \\frac{y^2}{b^2} - \\frac{z^2}{c^2} = 1',
+            document.getElementById('formula'),
+            { throwOnError: false }
+        );
+    </script>
+</body>
+</html>
